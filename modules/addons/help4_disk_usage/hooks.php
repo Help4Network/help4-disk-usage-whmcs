@@ -8,6 +8,8 @@ use WHMCS\Database\Capsule;
 use WHMCS\View\Menu\Item as MenuItem;
 
 if (class_exists('\WHMCS\Module\AbstractWidget') && !class_exists('Help4DiskUsageHealthWidget')) {
+    require_once __DIR__ . '/lib/Health.php';
+
     class Help4DiskUsageHealthWidget extends \WHMCS\Module\AbstractWidget
     {
         protected $title = 'Help4 Disk Usage Health';
@@ -48,7 +50,7 @@ if (class_exists('\WHMCS\Module\AbstractWidget') && !class_exists('Help4DiskUsag
                     $state = Capsule::table('mod_help4_disk_usage_servers')
                         ->where('whmcs_server_id', $server->id)
                         ->first();
-                    $health = $this->healthForServer($server, $state);
+                    $health = help4_disk_usage_server_health($server, $state);
                     $counts[$health['status']]++;
                     $rows[] = [
                         'server' => $server,
@@ -68,7 +70,7 @@ if (class_exists('\WHMCS\Module\AbstractWidget') && !class_exists('Help4DiskUsag
                     'rows' => array_slice($rows, 0, 5),
                 ];
             } catch (Throwable $e) {
-                return ['available' => false, 'message' => 'Unable to load Help4 Disk Usage health: ' . $e->getMessage()];
+                return ['available' => false, 'message' => 'Unable to load Help4 Disk Usage health.'];
             }
         }
 
@@ -87,8 +89,12 @@ if (class_exists('\WHMCS\Module\AbstractWidget') && !class_exists('Help4DiskUsag
             $html .= $this->metric('Updates', $counts['update_available'], 'warning');
             $html .= $this->metric('Stale', $counts['stale'], 'warning');
             $html .= $this->metric('Errors', $counts['error'], 'danger');
+            $html .= $this->metric('Needs Sync', $counts['not_synced'], 'warning');
+            $html .= $this->metric('Not Checked', $counts['not_checked'], 'default');
+            $html .= $this->metric('Disabled', $counts['disabled'], 'default');
             $html .= '</div>';
 
+            $html .= '<div class="table-responsive" role="region" aria-label="Server health" tabindex="0">';
             $html .= '<table class="table table-condensed" style="margin-bottom:10px"><thead><tr><th>Server</th><th>Health</th><th>Last Scan</th><th>Next Step</th></tr></thead><tbody>';
             foreach ($data['rows'] as $row) {
                 $server = $row['server'];
@@ -105,60 +111,10 @@ if (class_exists('\WHMCS\Module\AbstractWidget') && !class_exists('Help4DiskUsag
             if (empty($data['rows'])) {
                 $html .= '<tr><td colspan="4">No cPanel/WHM server records were found.</td></tr>';
             }
-            $html .= '</tbody></table>';
+            $html .= '</tbody></table></div>';
             $html .= '<p><a class="btn btn-primary btn-sm" href="' . $link . '">Open Server Health</a></p>';
 
             return $html;
-        }
-
-        private function healthForServer($server, $state)
-        {
-            if ((int)($server->disabled ?? 0) === 1) {
-                return ['status' => 'disabled', 'next_step' => 'Server is disabled in WHMCS.', 'scan_age' => 'disabled', 'sort' => 90];
-            }
-            if (!$state) {
-                return ['status' => 'not_checked', 'next_step' => 'Run Check, then Deploy if missing.', 'scan_age' => 'never', 'sort' => 50];
-            }
-            if (($state->status ?? '') === 'error' || (string)($state->last_error ?? '') !== '') {
-                return ['status' => 'error', 'next_step' => 'Review the last error, then run Check.', 'scan_age' => $this->age($state->last_scan_at ?? null), 'sort' => 10];
-            }
-            if (($state->status ?? '') === 'update_available') {
-                return ['status' => 'update_available', 'next_step' => 'Run Update to pull the configured release.', 'scan_age' => $this->age($state->last_scan_at ?? null), 'sort' => 25];
-            }
-            if (($state->status ?? '') === 'partial') {
-                return ['status' => 'attention', 'next_step' => 'Run Sync again; accounts are still pending.', 'scan_age' => $this->age($state->last_scan_at ?? null), 'sort' => 28];
-            }
-            if (!$state->last_scan_at) {
-                return ['status' => 'not_synced', 'next_step' => 'Run Sync to collect the first scan.', 'scan_age' => 'never', 'sort' => 40];
-            }
-
-            $ageSeconds = time() - strtotime((string)$state->last_scan_at);
-            if ($ageSeconds > 86400) {
-                return ['status' => 'stale', 'next_step' => 'Run Sync; scan is older than 24 hours.', 'scan_age' => $this->age($state->last_scan_at), 'sort' => 20];
-            }
-            if ((int)($state->bad_count ?? 0) > 0 || (int)($state->check_count ?? 0) > 0) {
-                return ['status' => 'attention', 'next_step' => 'Review Customer Reports.', 'scan_age' => $this->age($state->last_scan_at), 'sort' => 30];
-            }
-            return ['status' => 'healthy', 'next_step' => 'No immediate action needed.', 'scan_age' => $this->age($state->last_scan_at), 'sort' => 80];
-        }
-
-        private function age($datetime)
-        {
-            if (!$datetime) {
-                return 'never';
-            }
-            $ts = strtotime((string)$datetime);
-            if (!$ts) {
-                return 'unknown age';
-            }
-            $seconds = max(0, time() - $ts);
-            if ($seconds < 3600) {
-                return floor($seconds / 60) . ' minutes ago';
-            }
-            if ($seconds < 86400) {
-                return floor($seconds / 3600) . ' hours ago';
-            }
-            return floor($seconds / 86400) . ' days ago';
         }
 
         private function metric($label, $value, $context)

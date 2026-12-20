@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = {
-    "cpanel": ("help4_disk_usage", ("help4_disk_usage.php", "hooks.php", "templates/clientarea.tpl")),
+    "cpanel": ("help4_disk_usage", ("help4_disk_usage.php", "hooks.php", "lib/Health.php", "templates/clientarea.tpl")),
     "plesk": ("help4_disk_usage_plesk", ("help4_disk_usage_plesk.php", "hooks.php", "templates/clientarea.tpl",
               "lib/Scope.php", "lib/Health.php", "lib/Report.php", "lib/Transport.php", "lib/Native.php", "lib/View.php")),
 }

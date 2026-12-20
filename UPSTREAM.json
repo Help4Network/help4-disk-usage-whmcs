@@ -302,6 +302,24 @@
   "runtime_rewritten": true,
   "post_import_changes": [
     {
+      "destination": "modules/addons/help4_disk_usage/help4_disk_usage.php",
+      "date": "2026-12-18",
+      "reason": "Validate cPanel measurements before writes and contain wide admin reports",
+      "reviewed_sha256": "cb266955812bd50fde4f842071deed35b0177ead0aff29a87c54b675b84be6b0"
+    },
+    {
+      "destination": "modules/addons/help4_disk_usage/hooks.php",
+      "date": "2026-12-18",
+      "reason": "Share scan health with the dashboard and withhold diagnostics on widget failure",
+      "reviewed_sha256": "7279fa9ef678ab606fedbbe94450abff65b2c3e95e829bd683ffa608a1d6ec7a"
+    },
+    {
+      "destination": "modules/addons/help4_disk_usage/lib/Health.php",
+      "date": "2026-12-18",
+      "reason": "New shared cached scan health checks for the cPanel adapter and admin widget",
+      "reviewed_sha256": "6c860bb0825a3889b9ee59bddc60f0a98351ddec33201c723d79ce8941db4d0c"
+    },
+    {
       "destination": "modules/addons/help4_disk_usage_plesk/lib/Transport.php",
       "date": "2026-10-27",
       "reason": "Force HTTP/1.1 for CVE-2026-92392 mitigation and reject failed cURL option configuration",

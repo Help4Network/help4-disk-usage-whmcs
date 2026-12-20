@@ -6,6 +6,8 @@ if (!defined('WHMCS')) {
 
 use WHMCS\Database\Capsule;
 
+require_once __DIR__ . '/lib/Health.php';
+
 const H4DU_VERSION = '1.0.2';
 const H4DU_DEFAULT_RELEASE_URL = 'https://github.com/Help4Network/help4-disk-usage/archive/refs/tags/v1.0.1.tar.gz';
 const H4DU_DEFAULT_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/Help4Network/help4-disk-usage/main/update.json';
@@ -337,7 +339,10 @@ function help4_disk_usage_health_page($moduleLink, $vars)
     $html .= help4_disk_usage_metric('Stale', $counts['stale']);
     $html .= help4_disk_usage_metric('Errors', $counts['error']);
     $html .= help4_disk_usage_metric('Not Checked', $counts['not_checked']);
+    $html .= help4_disk_usage_metric('Needs Sync', $counts['not_synced']);
+    $html .= help4_disk_usage_metric('Disabled', $counts['disabled']);
     $html .= '</div>';
+    $html .= '<div class="h4du-scroll" role="region" aria-label="Server health" tabindex="0">';
     $html .= '<table class="datatable h4du-table"><thead><tr><th>Server</th><th>Health</th><th>Last Scan</th><th>Coverage</th><th>Findings</th><th>Last Error</th><th>Next Step</th><th>Actions</th></tr></thead><tbody>';
 
     foreach ($rows as $row) {
@@ -347,8 +352,8 @@ function help4_disk_usage_health_page($moduleLink, $vars)
         $html .= '<td><strong>' . help4_disk_usage_e($server->name ?: ('Server #' . $server->id)) . '</strong><br><span class="h4du-muted">' . help4_disk_usage_e($server->hostname ?: $server->ipaddress ?: 'no host') . '</span></td>';
         $html .= '<td>' . help4_disk_usage_badge($row['health']) . '<br><span class="h4du-muted">' . help4_disk_usage_e($state->status ?? 'not checked') . '</span></td>';
         $html .= '<td>' . help4_disk_usage_e($state->last_scan_at ?? 'never') . '<br><span class="h4du-muted">' . help4_disk_usage_e($row['scan_age']) . '</span></td>';
-        $html .= '<td>' . (int)($state->account_count ?? 0) . ' scanned accounts</td>';
-        $html .= '<td>' . (int)($state->bad_count ?? 0) . ' bad<br>' . (int)($state->check_count ?? 0) . ' check</td>';
+        $html .= '<td>' . help4_disk_usage_cached_counts($state, false) . '</td>';
+        $html .= '<td>' . help4_disk_usage_cached_counts($state, true) . '</td>';
         $html .= '<td>' . help4_disk_usage_e($state->last_error ?? '') . '</td>';
         $html .= '<td>' . help4_disk_usage_e($row['next_step']) . '</td>';
         $html .= '<td>' . help4_disk_usage_server_action_form($moduleLink, $server->id, 'check_server', 'Check', 'health') . ' '
@@ -362,7 +367,7 @@ function help4_disk_usage_health_page($moduleLink, $vars)
         $html .= '<tr><td colspan="8">No cPanel/WHM server records were found in WHMCS.</td></tr>';
     }
 
-    return $html . '</tbody></table>';
+    return $html . '</tbody></table></div>';
 }
 
 function help4_disk_usage_health_summary($moduleLink, $vars)
@@ -376,6 +381,8 @@ function help4_disk_usage_health_summary($moduleLink, $vars)
     $html .= help4_disk_usage_metric('Updates', $counts['update_available']);
     $html .= help4_disk_usage_metric('Stale', $counts['stale']);
     $html .= help4_disk_usage_metric('Errors', $counts['error']);
+    $html .= help4_disk_usage_metric('Not Checked', $counts['not_checked']);
+    $html .= help4_disk_usage_metric('Needs Sync', $counts['not_synced']);
     $html .= '</div>';
     $html .= '<p><a class="btn btn-default" href="' . help4_disk_usage_e($moduleLink) . '&view=health">Open server health</a></p>';
     return $html;
@@ -387,6 +394,7 @@ function help4_disk_usage_servers_page($moduleLink, $vars)
 
     $html = '<h2>cPanel/WHM Servers</h2>';
     $html .= '<p class="h4du-muted">Check verifies installed files and compares against the configured release tarball. Deploy installs the plugin over SSH. Update pulls the configured release when the installed version is behind. Sync runs a bounded scan and stores customer-facing summaries.</p>';
+    $html .= '<div class="h4du-scroll" role="region" aria-label="Servers" tabindex="0">';
     $html .= '<table class="datatable h4du-table"><thead><tr><th>Server</th><th>Host</th><th>Module</th><th>Status</th><th>Version</th><th>Last Scan</th><th>Counts</th><th>Actions</th></tr></thead><tbody>';
 
     foreach ($servers as $server) {
@@ -398,7 +406,7 @@ function help4_disk_usage_servers_page($moduleLink, $vars)
         $html .= '<td>' . help4_disk_usage_badge($state->status ?? 'unknown') . '</td>';
         $html .= '<td>' . help4_disk_usage_version_summary($state) . '</td>';
         $html .= '<td>' . help4_disk_usage_e($state->last_scan_at ?? 'never') . '</td>';
-        $html .= '<td>' . (int)($state->account_count ?? 0) . ' accounts<br>' . (int)($state->bad_count ?? 0) . ' bad / ' . (int)($state->check_count ?? 0) . ' check</td>';
+        $html .= '<td>' . help4_disk_usage_cached_counts($state, false) . '<br>' . help4_disk_usage_cached_counts($state, true) . '</td>';
         $html .= '<td>' . help4_disk_usage_server_action_form($moduleLink, $server->id, 'check_server', 'Check', 'servers') . ' '
             . help4_disk_usage_server_action_form($moduleLink, $server->id, 'deploy_server', 'Deploy', 'servers') . ' '
             . help4_disk_usage_server_action_form($moduleLink, $server->id, 'update_server', 'Update', 'servers') . ' '
@@ -406,7 +414,7 @@ function help4_disk_usage_servers_page($moduleLink, $vars)
         $html .= '</tr>';
     }
 
-    $html .= '</tbody></table>';
+    $html .= '</tbody></table></div>';
     $html .= '<h3>Manual Deployment Command</h3>';
     $html .= '<pre class="h4du-pre">' . help4_disk_usage_e(help4_disk_usage_install_command($vars['releaseUrl'] ?? H4DU_DEFAULT_RELEASE_URL, $vars['updateManifestUrl'] ?? H4DU_DEFAULT_UPDATE_MANIFEST_URL)) . '</pre>';
     return $html;
@@ -457,69 +465,6 @@ function help4_disk_usage_server_health_rows()
     return $rows;
 }
 
-function help4_disk_usage_server_health($server, $state)
-{
-    if ((int)($server->disabled ?? 0) === 1) {
-        return ['status' => 'disabled', 'next_step' => 'Server is disabled in WHMCS.', 'scan_age' => 'disabled', 'sort' => 90];
-    }
-    if (!$state) {
-        return ['status' => 'not_checked', 'next_step' => 'Run Check, then Deploy if the plugin is missing.', 'scan_age' => 'never', 'sort' => 50];
-    }
-    if (($state->status ?? '') === 'error' || (string)($state->last_error ?? '') !== '') {
-        return ['status' => 'error', 'next_step' => 'Review the last error, then run Check after fixing access or server state.', 'scan_age' => help4_disk_usage_age($state->last_scan_at ?? null), 'sort' => 10];
-    }
-    if (($state->status ?? '') === 'update_available') {
-        return ['status' => 'update_available', 'next_step' => 'Run Update to pull the configured release tarball.', 'scan_age' => help4_disk_usage_age($state->last_scan_at ?? null), 'sort' => 25];
-    }
-    if (($state->status ?? '') === 'partial') {
-        return ['status' => 'attention', 'next_step' => 'Run Sync again; the bounded scan still has accounts pending.', 'scan_age' => help4_disk_usage_age($state->last_scan_at ?? null), 'sort' => 28];
-    }
-    if (!$state->last_scan_at) {
-        return ['status' => 'not_synced', 'next_step' => 'Run Sync to collect the first server scan.', 'scan_age' => 'never', 'sort' => 40];
-    }
-
-    $ageSeconds = time() - strtotime((string)$state->last_scan_at);
-    if ($ageSeconds > 86400) {
-        return ['status' => 'stale', 'next_step' => 'Run Sync; last scan is older than 24 hours.', 'scan_age' => help4_disk_usage_age($state->last_scan_at), 'sort' => 20];
-    }
-    if ((int)($state->bad_count ?? 0) > 0 || (int)($state->check_count ?? 0) > 0) {
-        return ['status' => 'attention', 'next_step' => 'Review Customer Reports for bad/check accounts.', 'scan_age' => help4_disk_usage_age($state->last_scan_at), 'sort' => 30];
-    }
-    return ['status' => 'healthy', 'next_step' => 'No immediate action needed.', 'scan_age' => help4_disk_usage_age($state->last_scan_at), 'sort' => 80];
-}
-
-function help4_disk_usage_health_counts($rows)
-{
-    $counts = ['healthy' => 0, 'attention' => 0, 'stale' => 0, 'error' => 0, 'not_checked' => 0, 'not_synced' => 0, 'update_available' => 0, 'disabled' => 0];
-    foreach ($rows as $row) {
-        $key = $row['health'];
-        if (!isset($counts[$key])) {
-            $counts[$key] = 0;
-        }
-        $counts[$key]++;
-    }
-    return $counts;
-}
-
-function help4_disk_usage_age($datetime)
-{
-    if (!$datetime) {
-        return 'never';
-    }
-    $ts = strtotime((string)$datetime);
-    if (!$ts) {
-        return 'unknown age';
-    }
-    $seconds = max(0, time() - $ts);
-    if ($seconds < 3600) {
-        return floor($seconds / 60) . ' minutes ago';
-    }
-    if ($seconds < 86400) {
-        return floor($seconds / 3600) . ' hours ago';
-    }
-    return floor($seconds / 86400) . ' days ago';
-}
-
 function help4_disk_usage_version_summary($state)
 {
     if (!$state) {
@@ -555,8 +500,8 @@ function help4_disk_usage_report_details($row)
 {
     $raw = json_decode($row['report_json'] ?? '', true);
     $raw = is_array($raw) ? $raw : [];
-    $out = ['coverage' => array_key_exists('scan_complete', $raw)
-        ? (!empty($raw['scan_complete']) ? 'Complete traversal' : 'Partial coverage: lower-bound totals')
+    $out = ['coverage' => is_bool($raw['scan_complete'] ?? null)
+        ? ($raw['scan_complete'] ? 'Complete traversal' : 'Partial coverage: lower-bound totals')
         : 'Coverage unknown: sync the latest report'];
     foreach (['large_files', 'stale_large_files', 'size_hotspots', 'inode_hotspots', 'tree_size_hotspots', 'tree_inode_hotspots'] as $key) {
         $items = $raw[$key] ?? ($key === 'large_files' ? json_decode($row['large_files_json'] ?? '[]', true) : []);
@@ -597,11 +542,11 @@ function help4_disk_usage_events_page()
         ->orderBy('id', 'desc')
         ->limit(100)
         ->get();
-    $html = '<h2>Deployment and Sync Events</h2><table class="datatable h4du-table"><thead><tr><th>Time</th><th>Server</th><th>Type</th><th>Status</th><th>Message</th></tr></thead><tbody>';
+    $html = '<h2>Deployment and Sync Events</h2><div class="h4du-scroll" role="region" aria-label="Events" tabindex="0"><table class="datatable h4du-table"><thead><tr><th>Time</th><th>Server</th><th>Type</th><th>Status</th><th>Message</th></tr></thead><tbody>';
     foreach ($events as $event) {
         $html .= '<tr><td>' . help4_disk_usage_e($event->created_at) . '</td><td>' . (int)$event->whmcs_server_id . '</td><td>' . help4_disk_usage_e($event->event_type) . '</td><td>' . help4_disk_usage_badge($event->status) . '</td><td>' . help4_disk_usage_e($event->message) . '</td></tr>';
     }
-    return $html . '</tbody></table>';
+    return $html . '</tbody></table></div>';
 }
 
 function help4_disk_usage_check_server($serverId, $vars)
@@ -665,7 +610,7 @@ function help4_disk_usage_server_ssh_action($serverId, $action, $vars)
         }
         $message = 'Synced ' . $saved['accounts'] . ' account scan records from ' . ($server->name ?: $server->hostname)
             . '; ' . $saved['tracked'] . ' accounts are now tracked.'
-            . ($saved['partial'] ? ' The bounded scan has accounts pending, so run Sync again.' : '');
+            . ($saved['partial'] ? ' Full coverage was not confirmed. Review scan limits and errors.' : '');
         help4_disk_usage_event($serverId, $action, 'success', $message, '');
         return ['status' => 'success', 'message' => $message];
     }
@@ -1091,26 +1036,65 @@ function help4_disk_usage_decrypt($value)
     return '';
 }
 
+function help4_disk_usage_scan_timestamp($value)
+{
+    if (!is_string($value) || strlen($value) !== 20) { return false; }
+    $time = strtotime($value);
+    return $time && gmdate('Y-m-d\TH:i:s\Z', $time) === $value && $time <= time() ? $time : false;
+}
+
+// Check the entire batch before the first write. Partial scans can still have valid lower bounds.
+function help4_disk_usage_complete_scan(array $data)
+{
+    $accounts = $data['accounts'] ?? null;
+    $started = help4_disk_usage_scan_timestamp($data['generated_at'] ?? null);
+    if (!is_array($accounts) || !$started || ($data['scope'] ?? null) !== 'all') {
+        throw new RuntimeException('Invalid scan identity or timestamp.');
+    }
+    $complete = ($data['scope_complete'] ?? null) === true && ($data['scan_complete'] ?? null) === true
+        && ($data['accounts_remaining'] ?? null) === 0;
+    foreach (['account_count', 'scope_account_count', 'completed_account_count'] as $field) {
+        if (($data[$field] ?? null) !== count($accounts)) { $complete = false; }
+    }
+    $seen = [];
+    foreach ($accounts as $account) {
+        $user = $account['user'] ?? null;
+        $scanned = help4_disk_usage_scan_timestamp($account['scanned_at'] ?? null);
+        if (!help4_disk_usage_valid_username($user) || isset($seen[$user])
+            || !is_int($account['disk_bytes'] ?? null) || $account['disk_bytes'] < 0
+            || !is_int($account['inode_count'] ?? null) || $account['inode_count'] < 0
+            || $scanned === false || $scanned < $started) {
+            throw new RuntimeException('Invalid or duplicate account measurement.');
+        }
+        if (!help4_disk_usage_account_complete($account)
+            || !in_array($account['severity'] ?? null, ['good', 'check', 'bad'], true)) {
+            $complete = false;
+        }
+        $seen[$user] = true;
+    }
+    return $complete;
+}
+
+function help4_disk_usage_account_complete(array $account)
+{
+    return ($account['scan_complete'] ?? null) === true && ($account['errors'] ?? null) === 0;
+}
+
 function help4_disk_usage_save_scan_json($server, $json)
 {
-    $data = json_decode($json, true);
-    if (!is_array($data) || !isset($data['accounts']) || !is_array($data['accounts'])) {
+    // Associative decoding alone turns both an empty object and an empty list into [].
+    if (!is_array(json_decode($json)->accounts ?? null)) {
         throw new RuntimeException('Remote scan did not return valid Help4 Disk Usage JSON.');
     }
+    $data = json_decode($json, true);
 
-    $bad = 0;
-    $check = 0;
+    $syncStatus = help4_disk_usage_complete_scan($data) ? 'synced' : 'partial';
     $saved = 0;
 
     foreach ($data['accounts'] as $account) {
-        $username = (string)($account['user'] ?? '');
-        if (!help4_disk_usage_valid_username($username)) {
-            continue;
-        }
-        $severity = (string)($account['severity'] ?? 'unknown');
-        $severity = help4_disk_usage_valid_severity($severity);
-        $bad += $severity === 'bad' ? 1 : 0;
-        $check += $severity === 'check' ? 1 : 0;
+        $username = $account['user'];
+        $severity = is_string($account['severity'] ?? null) ? help4_disk_usage_valid_severity($account['severity']) : 'unknown';
+        if ($severity === 'good' && !help4_disk_usage_account_complete($account)) { $severity = 'incomplete'; }
         $service = help4_disk_usage_find_service($server->id, $username);
         if ($service && !help4_disk_usage_scan_matches_service($account['scanned_at'] ?? null, $service)) {
             $service = null;
@@ -1123,8 +1107,8 @@ function help4_disk_usage_save_scan_json($server, $json)
                 'domain' => $service ? (string)$service->domain : '',
                 'owner' => (string)($account['owner'] ?? ''),
                 'severity' => $severity,
-                'disk_bytes' => (int)($account['disk_bytes'] ?? 0),
-                'inode_count' => (int)($account['inode_count'] ?? 0),
+                'disk_bytes' => $account['disk_bytes'],
+                'inode_count' => $account['inode_count'],
                 'scanned_at' => help4_disk_usage_mysql_datetime($account['scanned_at'] ?? null),
                 'hints_json' => json_encode(help4_disk_usage_sanitize_text_list($account['remediation_hints'] ?? [])),
                 'large_files_json' => json_encode(help4_disk_usage_sanitize_scan_items($account['large_files'] ?? [], ['relative_path', 'bytes', 'mtime'])),
@@ -1140,7 +1124,6 @@ function help4_disk_usage_save_scan_json($server, $json)
     $total = Capsule::table('mod_help4_disk_usage_accounts')->where('whmcs_server_id', (int)$server->id)->count();
     $totalBad = Capsule::table('mod_help4_disk_usage_accounts')->where('whmcs_server_id', (int)$server->id)->where('severity', 'bad')->count();
     $totalCheck = Capsule::table('mod_help4_disk_usage_accounts')->where('whmcs_server_id', (int)$server->id)->where('severity', 'check')->count();
-    $syncStatus = !empty($data['scope_complete']) ? 'synced' : 'partial';
 
     help4_disk_usage_record_server_state($server, $syncStatus, [
         'last_scan_at' => help4_disk_usage_mysql_datetime($data['generated_at'] ?? null),
@@ -1153,7 +1136,8 @@ function help4_disk_usage_save_scan_json($server, $json)
             'version' => $data['version'] ?? '',
             'generated_at' => $data['generated_at'] ?? '',
             'settings' => $data['settings'] ?? [],
-            'scope_complete' => !empty($data['scope_complete']),
+            'scan_complete' => $syncStatus === 'synced',
+            'scope_complete' => ($data['scope_complete'] ?? null) === true,
             'scope_account_count' => (int)($data['scope_account_count'] ?? $saved),
             'accounts_remaining' => (int)($data['accounts_remaining'] ?? 0),
             'batch_account_count' => $saved,
@@ -1262,7 +1246,7 @@ function help4_disk_usage_safe_relative_path($path)
 
 function help4_disk_usage_bounded_report($account)
 {
-    $report = ['scan_complete' => !empty($account['scan_complete'])];
+    $report = ['scan_complete' => help4_disk_usage_account_complete($account)];
     foreach (['large_files', 'stale_large_files', 'size_hotspots', 'inode_hotspots', 'tree_size_hotspots', 'tree_inode_hotspots'] as $key) {
         $report[$key] = help4_disk_usage_sanitize_scan_items($account[$key] ?? [], ['relative_path', 'bytes', 'files', 'mtime']);
     }
@@ -1303,7 +1287,8 @@ function help4_disk_usage_event($serverId, $type, $status, $message, $details)
 
 function help4_disk_usage_accounts_table($rows, $showClient, $moduleLink = '')
 {
-    $html = '<table class="datatable h4du-table"><thead><tr><th>Account</th>';
+    $html = '<div class="h4du-scroll" role="region" aria-label="Account reports" tabindex="0">';
+    $html .= '<table class="datatable h4du-table"><thead><tr><th>Account</th>';
     if ($showClient) {
         $html .= '<th>Client/Service</th>';
     }
@@ -1327,7 +1312,7 @@ function help4_disk_usage_accounts_table($rows, $showClient, $moduleLink = '')
     if (count($rows) === 0) {
         $html .= '<tr><td colspan="' . ($showClient ? 7 : 6) . '">No synced account reports yet.</td></tr>';
     }
-    return $html . '</tbody></table>';
+    return $html . '</tbody></table></div>';
 }
 
 function help4_disk_usage_server_action_form($moduleLink, $serverId, $action, $label, $returnView = 'servers')
@@ -1448,6 +1433,9 @@ function help4_disk_usage_e($value)
 function help4_disk_usage_admin_css()
 {
     return '<style>
+    .h4du-wrap .h4du-scroll{max-width:100%;overflow-x:auto}.h4du-scroll:focus-visible{outline:2px solid #245a91;outline-offset:2px}
+    .h4du-scroll .h4du-table{width:100%;min-width:720px}.h4du-scroll td{overflow-wrap:break-word}.h4du-wrap .h4du-pre{overflow-wrap:anywhere}
+    .h4du-scroll .h4du-badge{white-space:nowrap}
     .h4du-wrap{max-width:1280px}.h4du-muted{color:#687386}.h4du-tabs{margin:18px 0}.h4du-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}
     .h4du-metrics div{border:1px solid #d9dee7;background:#fff;border-radius:4px;padding:12px}.h4du-metrics strong{display:block;font-size:22px}.h4du-metrics span{color:#687386}
     .h4du-table td,.h4du-table th{vertical-align:top}.h4du-inline{display:inline-block;margin:0 2px 4px 0}.h4du-pre{white-space:pre-wrap;background:#f6f7f9;border:1px solid #d9dee7;padding:12px;border-radius:4px}

@@ -17,7 +17,7 @@ python3 scripts/package.py --component cpanel
 
 Use dist/help4-disk-usage-whmcs-cpanel-0.1.0.zip and its adjacent SHA-256. Follow [installation](install.md) to verify outer/internal manifests, extract privately outside the web root, then copy only modules/addons/help4_disk_usage into the matching WHMCS addon directory. This is the new package layout; do not extract the entire archive under modules/addons or assume the historical top-level help4_disk_usage ZIP layout.
 
-Lint the copied help4_disk_usage.php and hooks.php with the WHMCS PHP CLI before new activation. In System Settings > Addon Modules activate Help4 Disk Usage only for a new installation, restrict administrator roles and review settings. Existing active modules do not need deactivation merely to change source. Open Addons > Help4 Disk Usage.
+Lint the copied help4_disk_usage.php, hooks.php and lib/Health.php with the WHMCS PHP CLI before new activation. In System Settings > Addon Modules activate Help4 Disk Usage only for a new installation, restrict administrator roles and review settings. Existing active modules do not need deactivation merely to change source. Open Addons > Help4 Disk Usage.
 
 Activation creates only:
 ```text
@@ -64,6 +64,8 @@ For an existing native installation select Check, then small bounded Sync; repea
 Remote scan actions share the native nonblocking scanner lock and whole-run/account budget. No parallel unbounded all-account scan or routine backup job is added by extraction. Do not keep clicking Sync while an operation is busy.
 
 The addon Servers & Deploy, Server Health and account drill-down pages show native plugin/version/last-seen/scan coverage/account severity/partial/error state and next actions. The admin-home widget requires Perform Server Operations. Cached state is not fresh collection, complete host-service monitoring or hardware health; partial is not a transport failure, and missing history is not healthy-zero.
+
+Deploy the entire selected addon directory together. After an upgrade, a Check, or a native plugin change, a new full Sync is required before health can show healthy. A complete result requires valid UTC scan times, nonnegative measurements, matching tracked and scanned counts and no pending accounts or scan errors. Partial batches retain lower bounds; repeated limited batches are not a full-scope scan. If tracked and current counts differ, review retained accounts and mappings without removing records or increasing scan limits automatically.
 
 ## Customer Reports And Native File Manager
 

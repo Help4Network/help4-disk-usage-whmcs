@@ -31,6 +31,8 @@ class PackageTests(unittest.TestCase):
                         if component in ['all', backend]:
                             expected.update('modules/addons/' + module + '/' + name for name in names)
                     self.assertEqual(set(package.namelist()), expected)
+                    self.assertEqual('modules/addons/help4_disk_usage/lib/Health.php' in package.namelist(),
+                                     component in ('all', 'cpanel'))
                     self.assertEqual(len(package.namelist()), len(expected))
                     self.assertIsNone(package.testzip())
                     self.assertFalse(any(name.startswith(('extension/', 'src/', 'tests/', 'integrations/'))
@@ -53,9 +55,12 @@ class PackageTests(unittest.TestCase):
     def test_runtime_provenance_and_unchanged_native_fixtures(self):
         provenance = json.loads((ROOT / 'UPSTREAM.json').read_text())
         changes = {row['destination']: row for row in provenance['post_import_changes']}
-        changed_path = 'modules/addons/help4_disk_usage_plesk/lib/Transport.php'
+        cpanel = 'modules/addons/help4_disk_usage/'
         self.assertTrue(provenance['runtime_rewritten'])
-        self.assertEqual(set(changes), {changed_path})
+        self.assertEqual(set(changes), {cpanel + 'help4_disk_usage.php', cpanel + 'hooks.php',
+                                        cpanel + 'lib/Health.php', 'modules/addons/help4_disk_usage_plesk/lib/Transport.php'})
+        for name, change in changes.items():
+            self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), change['reviewed_sha256'])
         rows = [row for row in provenance['imports']
                 if row['category'] in ['runtime', 'native-contract-fixture']]
         self.assertEqual(sum(row['category'] == 'runtime' for row in rows), 12)
