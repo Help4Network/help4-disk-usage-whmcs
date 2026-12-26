@@ -1056,6 +1056,11 @@ function help4_disk_usage_complete_scan(array $data)
     foreach (['account_count', 'scope_account_count', 'completed_account_count'] as $field) {
         if (($data[$field] ?? null) !== count($accounts)) { $complete = false; }
     }
+    // Older collectors omit these counters. Present values must agree with full coverage.
+    if ((array_key_exists('unavailable_account_count', $data) && $data['unavailable_account_count'] !== 0)
+        || (array_key_exists('planned_account_count', $data) && $data['planned_account_count'] !== count($accounts))) {
+        $complete = false;
+    }
     $seen = [];
     foreach ($accounts as $account) {
         $user = $account['user'] ?? null;

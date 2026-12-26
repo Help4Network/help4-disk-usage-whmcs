@@ -303,9 +303,9 @@
   "post_import_changes": [
     {
       "destination": "modules/addons/help4_disk_usage/help4_disk_usage.php",
-      "date": "2026-12-18",
-      "reason": "Validate cPanel measurements before writes and contain wide admin reports",
-      "reviewed_sha256": "cb266955812bd50fde4f842071deed35b0177ead0aff29a87c54b675b84be6b0"
+      "date": "2026-12-26",
+      "reason": "Validate cPanel measurements and coverage counters before writes and contain wide admin reports",
+      "reviewed_sha256": "8fe55e2984d7ba3d5070d03dd4ff94240c8830bd9d2f41280915abf32b44ca15"
     },
     {
       "destination": "modules/addons/help4_disk_usage/hooks.php",

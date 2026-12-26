@@ -57,6 +57,27 @@ namespace {
     use WHMCS\Database\Capsule;
 
     function check($condition, $message) { if (!$condition) { throw new RuntimeException($message); } }
+    $empty = [
+        'generated_at' => gmdate('Y-m-d\TH:i:s\Z'), 'scope' => 'all', 'accounts' => [],
+        'scope_complete' => true, 'scan_complete' => true, 'accounts_remaining' => 0,
+        'scope_account_count' => 0, 'account_count' => 0, 'completed_account_count' => 0,
+    ];
+    check(help4_disk_usage_complete_scan($empty), 'legacy empty inventory rejected');
+    $empty += ['unavailable_account_count' => 0, 'planned_account_count' => 0];
+    check(help4_disk_usage_complete_scan($empty), 'complete empty inventory rejected');
+    foreach (['unavailable_account_count', 'planned_account_count'] as $key) {
+        foreach ([1, -1, '0', null, false, 0.0, []] as $invalid) {
+            check(!help4_disk_usage_complete_scan([$key => $invalid] + $empty), "invalid $key accepted as complete");
+        }
+    }
+    $one = [
+        'accounts' => [['user' => 'alice', 'scanned_at' => $empty['generated_at'], 'disk_bytes' => 0,
+            'inode_count' => 1, 'scan_complete' => true, 'errors' => 0, 'severity' => 'good']],
+        'scope_account_count' => 1, 'account_count' => 1, 'completed_account_count' => 1, 'planned_account_count' => 1,
+    ] + $empty;
+    check(help4_disk_usage_complete_scan($one), 'complete single-account inventory rejected');
+    check(!help4_disk_usage_complete_scan(['planned_account_count' => 0] + $one), 'unplanned account accepted as complete');
+
     function service($id, $client, $state, $server = 6, $username = 'reused')
     {
         return ['id' => $id, 'userid' => $client, 'domainstatus' => $state, 'server' => $server,
